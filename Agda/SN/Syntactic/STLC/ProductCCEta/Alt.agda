@@ -119,6 +119,10 @@ infix   4 _∈snᶜ
 _∈snᶜ : Ex Γ A → Set
 _∈snᶜ = Acc (flip _⟶ᶜ_)
 
+infix   4 _∈sn′
+_∈sn′ : Pred (Ex Γ A) lzero
+_∈sn′ = Acc (flip _⟶′_)
+
 -- ⟶ᶜ*
 -- v.s.
 -- ⟶* × ⟶′*
@@ -152,3 +156,16 @@ SNᶜ {e = e} eNF = acc helper
     helper (inj₂ (e⟶′ `,?)) = {!!}
     helper (inj₂ (?`, e⟶′)) = {!!}
     helper (inj₂ (`×η x))   = {!!}
+
+infix   4 _∈snᶜ
+_∈snᶜ : Pred (Ex Γ A) lzero
+_∈snᶜ = Acc (flip _⟶ᶜ_)
+
+sn⟶′ : ∀ {e : Ex Γ A} → e ∈sn′
+sn⟶′ = {!!}
+
+`λ∈snᶜ : e ∈snᶜ → `λ e ∈snᶜ
+`λ∈snᶜ (acc erecᶜ) = acc λ{ (inj₁ (β.`λ x)) → `λ∈snᶜ (erecᶜ (inj₁ x)) ; (inj₂ (`λ y)) → `λ∈snᶜ (erecᶜ (inj₂ y)) }
+
+sn⟶ᶜ : ∀ {e : Ex Γ A} → e ∈snᶜ
+sn⟶ᶜ {A = A} {e = e} = acc λ{ (inj₁ x) → {!!} ; (inj₂ (`∷ᵉs x)) → {!!} ; (inj₂ (`λ y)) → `λ∈snᶜ sn⟶ᶜ ; (inj₂ (y `,?)) → {!!} ; (inj₂ (?`, y)) → {!!} ; (inj₂ (`×η x)) → `λ∈snᶜ sn⟶ᶜ }
