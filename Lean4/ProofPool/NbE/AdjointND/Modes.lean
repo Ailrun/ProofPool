@@ -1,7 +1,11 @@
-import Init.Data.Bool
+module
+import all Init.Data.Bool
 import Mathlib.Order.Defs.PartialOrder
-import Mathlib.Order.Monotone.Defs
+public import Mathlib.Order.Monotone.Defs
 
+public import ProofPool.NbE.AdjointND.Common
+
+public section
 inductive StructuralRule
   | Wk
   | Co
@@ -16,7 +20,9 @@ class ModeSpec (Mode : Type u) extends Preorder Mode where
 namespace ModeSpec
 variable {Mode : Type u} [ModeSpec Mode]
 
+@[expose]
 def admits (r : StructuralRule) (m : Mode) : Prop := sig r m
 
 theorem admits_mono : ∀ r, Monotone (admits r : Mode → Prop) := sig_mono
 end ModeSpec
+end
