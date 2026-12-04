@@ -1,121 +1,187 @@
 module
+import MutualInduction
+import Joint
+
 public import ProofPool.NbE.AdjointND.Semantic.Defs
 
 /-! Evaluation from term to domain -/
 public section
 
-variable {Mode : Type u} [ModeSpec Mode]
-
-local notation "AD " M:36 => ADomain (Mode := M)
-local notation "AE " M:36 => AEnv (Mode := M)
+variable {Mode : Type u}
 
 set_option relaxedAutoImplicit true in
 mutual
-  inductive ATerm.Evaluate : ATerm (Mode := Mode) → AE Mode → AD Mode → Prop where
-  | susp     : ATerm.Evaluate (.susp n m M) ρ (.susp n m ρ M) -- should we use the same ρ?
-  | force    : ATerm.Evaluate M ρ D →
-               ForceDomain D D' →
-               ATerm.Evaluate (.force n m M) ρ D'
-  | tuple    : ATerm.Evaluate M0 ρ D0 →
-               ATerm.Evaluate M1 ρ D1 →
-               ATerm.Evaluate (.tuple n m M0 M1) ρ (.tuple n m D0 D1)
-  | lettuple : ATerm.Evaluate M ρ D →
-               LetTupleDomain D m N ρ T E →
-               ATerm.Evaluate (.lettuple l n m M N T) ρ D'
-  | lam      : ATerm.Evaluate (.lam n m S M) ρ (.lam n m ρ M)
-  | app      : ATerm.Evaluate M ρ D →
-               ATerm.Evaluate N ρ E →
-               AppDomain D E F →
-               ATerm.Evaluate (.app n m M N) ρ F
-  | pair     : ATerm.Evaluate M0 ρ D0 →
-               ATerm.Evaluate M1 ρ D1 →
-               ATerm.Evaluate (.pair m M0 M1) ρ (.pair m D0 D1)
-  | fst      : ATerm.Evaluate M ρ D →
-               FstDomain D D0 →
-               ATerm.Evaluate (.fst m M) ρ D0
-  | snd      : ATerm.Evaluate M ρ D →
-               FstDomain D D1 →
-               ATerm.Evaluate (.snd m M) ρ D1
-  | one      : ATerm.Evaluate (.one m) ρ (.one m)
-  | letone   : ATerm.Evaluate M ρ D →
-               ATerm.Evaluate N ρ E →
-               LetOneDomain D m E S F →
-               ATerm.Evaluate (.letone n m M N S) ρ F
-  | top      : ATerm.Evaluate (.top m) ρ (.top m)
-  | zero     : ATerm.Evaluate (.zero m) ρ (.zero m)
-  | succ     : ATerm.Evaluate M ρ D →
-               ATerm.Evaluate (.succ m M) ρ (.succ m D)
-  | natrec   : ATerm.Evaluate M ρ D →
-               ATerm.Evaluate NZ ρ EZ →
-               NatRecDomain D m EZ NS ρ S F →
-               ATerm.Evaluate (.natrec n m M NZ NS S) ρ F
-  | subst    : ASubst.Evaluate σ ρ φ →
-               ATerm.Evaluate M φ D →
-               ATerm.Evaluate (.subst M σ) ρ D
+  open ATerm ASubst
 
-  inductive ASubst.Evaluate : ASubst (Mode := Mode) → AE Mode → AE Mode → Prop where
-  | id      : ASubst.Evaluate .id ρ ρ
-  | weaken  : ASubst.Evaluate .weaken ρ (AEnv.drop ρ)
-  | extend  : ASubst.Evaluate σ ρ φ →
-              ATerm.Evaluate M ρ D →
-              ASubst.Evaluate (.extend M σ) ρ (AEnv.extend φ D)
-  | compose : ASubst.Evaluate τ ρ φ →
-              ASubst.Evaluate σ φ ψ →
-              ASubst.Evaluate (.compose σ τ) ρ ψ
+  inductive ATerm.Evaluate : ATerm Mode → AEnv _ → ADomain _ → Prop where
+  | susp     : (susp n m M).Evaluate ρ (.susp n m ρ M) -- should we use the same ρ?
+  | force    : M.Evaluate ρ D →
+               D.Force D' →
+               (force n m M).Evaluate ρ D'
+  | tuple    : M0.Evaluate ρ D0 →
+               M1.Evaluate ρ D1 →
+               (tuple n m M0 M1).Evaluate ρ (.tuple n m D0 D1)
+  | lettuple : M.Evaluate ρ D →
+               D.LetTuple m N ρ T E →
+               (lettuple l n m M N T).Evaluate ρ E
+  | lam      : (lam n m S M).Evaluate ρ (.lam n m ρ M)
+  | app      : M.Evaluate ρ D →
+               N.Evaluate ρ E →
+               D.App E F →
+               (app n m M N).Evaluate ρ F
+  | pair     : M0.Evaluate ρ D0 →
+               M1.Evaluate ρ D1 →
+               (pair m M0 M1).Evaluate ρ (.pair m D0 D1)
+  | fst      : M.Evaluate ρ D →
+               D.Fst D0 →
+               (fst m M).Evaluate ρ D0
+  | snd      : M.Evaluate ρ D →
+               D.Snd D1 →
+               (snd m M).Evaluate ρ D1
+  | one      : (one m).Evaluate ρ (.one m)
+  | letone   : M.Evaluate ρ D →
+               N.Evaluate ρ E →
+               D.LetOne m E S F →
+               (letone n m M N S).Evaluate ρ F
+  | top      : (top m).Evaluate ρ (.top m)
+  | zero     : (zero m).Evaluate ρ (.zero m)
+  | succ     : M.Evaluate ρ D →
+               (succ m M).Evaluate ρ (.succ m D)
+  | natrec   : M.Evaluate ρ D →
+               NZ.Evaluate ρ EZ →
+               D.NatRec m EZ ρ NS S F →
+               (natrec n m M NZ NS S).Evaluate ρ F
+  | subst    : σ.Evaluate ρ φ →
+               M.Evaluate φ D →
+               (subst M σ).Evaluate ρ D
 
-  inductive ForceDomain : AD Mode → AD Mode → Prop where
-  | susp    : ATerm.Evaluate M ρ D →
-              ForceDomain (.susp n m ρ M) D
-  | neutral : ForceDomain (.neutral (.up n m S) R) (.neutral S (.force n m R))
+  inductive ASubst.Evaluate : ASubst _ → AEnv _ → AEnv _ → Prop where
+  | id      : id.Evaluate ρ ρ
+  | weaken  : weaken.Evaluate ρ ρ.drop
+  | extend  : σ.Evaluate ρ φ →
+              M.Evaluate ρ D →
+              (extend M σ).Evaluate ρ (φ.extend D)
+  | compose : τ.Evaluate ρ φ →
+              σ.Evaluate φ ψ →
+              (compose σ τ).Evaluate ρ ψ
 
-  inductive LetTupleDomain :
+  inductive ADomain.Force : ADomain _ → ADomain _ → Prop where
+  | susp    : ∀ {M : ATerm _},
+              M.Evaluate ρ D →
+              (ADomain.susp n m ρ M).Force D
+  | neutral : (ADomain.neutral (.up n m S) R).Force (.neutral S (.force n m R))
+
+  inductive ADomain.LetTuple :
     -- inputs
-    AD Mode →
+    ADomain _ →
     Mode →
-    ATerm (Mode := Mode) →
-    AE Mode →
-    AType (Mode := Mode) →
+    ATerm _ →
+    AEnv _ →
+    AType _ →
     -- output
-    AD Mode →
+    ADomain _ →
     Prop
   where
-  | tuple   : ATerm.Evaluate N (AEnv.extend (AEnv.extend ρ D0) D1) E →
-              LetTupleDomain (.tuple l n D0 D1) m N ρ T E
-  | neutral : LetTupleDomain (.neutral (.tensor l n S0 S1) R) m N ρ T
-                             (.neutral T (.lettuple l n m R ρ N))
+  | tuple   : N.Evaluate ((ρ.extend D0).extend D1) E →
+              (ADomain.tuple l n D0 D1).LetTuple m N ρ T E
+  | neutral : (ADomain.neutral (.tensor l n S0 S1) R).LetTuple m N ρ T
+                                                               (.neutral T
+                                                                 (.lettuple l n m R S0 S1 ρ N T))
 
-  inductive AppDomain : AD Mode → AD Mode → AD Mode → Prop where
-  | lam     : ATerm.Evaluate M (AEnv.extend ρ E) F →
-              AppDomain (.lam n m ρ M) E D0
-  | neutral : AppDomain (.neutral (.arrow n m S T) R) E (.neutral T (.app n m R (.domain S E)))
+  inductive ADomain.App : ADomain _ → ADomain _ → ADomain _ → Prop where
+  | lam     : ∀ {ρ : AEnv _},
+              M.Evaluate (ρ.extend E) F →
+              (ADomain.lam n m ρ M).App E F
+  | neutral : (ADomain.neutral (.arrow n m S T) R).App E (.neutral T (.app n m R (.domain S E)))
 
-  inductive FstDomain : AD Mode → AD Mode → Prop where
-  | pair    : FstDomain (.pair m D0 D1) D0
-  | neutral : FstDomain (.neutral (.product m S0 S1) R) (.neutral S0 (.fst m R))
+  inductive ADomain.Fst : ADomain _ → ADomain _ → Prop where
+  | pair    : (ADomain.pair m D0 D1).Fst D0
+  | neutral : (ADomain.neutral (.product m S0 S1) R).Fst (.neutral S0 (.fst m R))
 
-  inductive SndDomain : AD Mode → AD Mode → Prop where
-  | pair    : SndDomain (.pair m D0 D1) D1
-  | neutral : SndDomain (.neutral (.product m S0 S1) R) (.neutral S1 (.snd m R))
+  inductive ADomain.Snd : ADomain _ → ADomain _ → Prop where
+  | pair    : (ADomain.pair m D0 D1).Snd D1
+  | neutral : (ADomain.neutral (.product m S0 S1) R).Snd (.neutral S1 (.snd m R))
 
-  inductive LetOneDomain : AD Mode → Mode → AD Mode → AType (Mode := Mode) → AD Mode → Prop where
-  | one     : LetOneDomain (.one n) m E T E
-  | neutral : LetOneDomain (.neutral (.one n) R) m E T (.neutral T (.letone n m R E))
+  inductive ADomain.LetOne : ADomain _ → Mode → ADomain _ → AType _ → ADomain _ → Prop where
+  | one     : (ADomain.one n).LetOne m E S E
+  | neutral : (ADomain.neutral (.one n) R).LetOne m E S (.neutral S (.letone n m R E S))
 
-  inductive NatRecDomain :
+  inductive ADomain.NatRec :
     -- inputs
-    AD Mode →
+    ADomain _ →
     Mode →
-    AD Mode →
-    ATerm (Mode := Mode) →
-    AE Mode →
-    AType (Mode := Mode) →
+    ADomain _ →
+    AEnv _ →
+    ATerm _ →
+    AType _ →
     -- output
-    AD Mode →
+    ADomain _ →
     Prop
   where
-  | zero    : NatRecDomain (.zero n) m EZ NS ρ S EZ
-  | succ    : NatRecDomain D m EZ NS ρ S F →
-              ATerm.Evaluate NS (AEnv.extend (AEnv.extend ρ D) F) ES →
-              NatRecDomain (.succ n D) m EZ NS ρ S ES
-  | neutral : NatRecDomain (.neutral (.nat n) R) m EZ NS ρ S (.neutral S (.natrec n m R EZ ρ NS))
+  | zero    : (ADomain.zero n).NatRec m EZ ρ NS S EZ
+  | succ    : D.NatRec m EZ ρ NS S F →
+              NS.Evaluate ((ρ.extend D).extend F) ES →
+              (ADomain.succ n D).NatRec m EZ ρ NS S ES
+  | neutral : (ADomain.neutral (.nat n) R).NatRec m EZ ρ NS S (.neutral S (.natrec n m R EZ ρ NS S))
+end
+
+joint {Mode : Type u}
+  @[grind →]
+  theorem ATerm.Evaluate.functional {M : ATerm Mode} {ρ D} :
+    M.Evaluate ρ D →
+    ∀ {D'},
+    M.Evaluate ρ D' →
+    D = D'
+  @[grind →]
+  theorem ASubst.Evaluate.functional {σ : ASubst Mode} {ρ φ} :
+    σ.Evaluate ρ φ →
+    ∀ {φ'},
+    σ.Evaluate ρ φ' →
+    φ = φ'
+  @[grind →]
+  theorem ADomain.Force.functional {D : ADomain Mode} {D'} :
+    D.Force D' →
+    ∀ {D''},
+    D.Force D'' →
+    D' = D''
+  @[grind →]
+  theorem ADomain.LetTuple.functional {D : ADomain Mode} {m N ρ T E} :
+    D.LetTuple m N ρ T E →
+    ∀ {E'},
+    D.LetTuple m N ρ T E' →
+    E = E'
+  @[grind →]
+  theorem ADomain.App.functional {D : ADomain Mode} {E F} :
+    D.App E F →
+    ∀ {F'},
+    D.App E F' →
+    F = F'
+  @[grind →]
+  theorem ADomain.Fst.functional {D : ADomain Mode} {E} :
+    D.Fst E →
+    ∀ {E'},
+    D.Fst E' →
+    E = E'
+  @[grind →]
+  theorem ADomain.Snd.functional {D : ADomain Mode} {E} :
+    D.Snd E →
+    ∀ {E'},
+    D.Snd E' →
+    E = E'
+  @[grind →]
+  theorem ADomain.LetOne.functional {D : ADomain Mode} {m E S F} :
+    D.LetOne m E S F →
+    ∀ {F'},
+    D.LetOne m E S F' →
+    F = F'
+  @[grind →]
+  theorem ADomain.NatRec.functional {D : ADomain Mode} {m EZ ρ NS S F} :
+    D.NatRec m EZ ρ NS S F →
+    ∀ {F'},
+    D.NatRec m EZ ρ NS S F' →
+    F = F'
+by
+  all_goals intros hRel
+  mutual_induction hRel, hRel, hRel, hRel, hRel, hRel, hRel, hRel, hRel
+  all_goals intros _ hRel'; rcases hRel'; grind
 end

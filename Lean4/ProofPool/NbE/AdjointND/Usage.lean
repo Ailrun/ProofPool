@@ -1,8 +1,8 @@
 module
 public import ProofPool.NbE.AdjointND.Modes
 
+/-! Usage tracking -/
 public section
-variable {Mode : Type u} [ModeSpec Mode]
 
 @[grind]
 inductive Usage where
@@ -10,6 +10,8 @@ inductive Usage where
 
 namespace Usage
 open ModeSpec
+
+variable {Mode : Type u} [ModeSpec Mode]
 
 @[grind]
 inductive Split : Mode → TernaryRel Usage where
@@ -26,6 +28,9 @@ notation:36 r:36 " ≡ " r0:36 " ⋈⟨ " m " ⟩ " r1:36 => Split m r r0 r1
 
 namespace Split
 variable {m : Mode}
+
+theorem id_left : r ≡ ue ⋈⟨ m ⟩ r := by constructor
+theorem id_right : r ≡ r ⋈⟨ m ⟩ ue := by rcases r <;> constructor
 
 @[simp]
 theorem comm :
@@ -76,7 +81,6 @@ theorem rotate_right :
   case right => assumption
   case left  => apply_rules [comm]
 
-@[simp]
 theorem eq_elim : ∀ {P : Usage → Prop},
   r ≡ r0 ⋈⟨ m ⟩ r1 →
   (r = r0 → P r) →

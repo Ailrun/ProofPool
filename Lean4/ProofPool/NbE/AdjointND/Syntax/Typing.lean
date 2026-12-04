@@ -1,7 +1,6 @@
 module
 import MutualInduction
 import Joint
-import Batteries.Tactic.PermuteGoals
 
 public import ProofPool.NbE.AdjointND.Syntax.Operations
 
@@ -14,7 +13,7 @@ variable {Mode : Type u} [ModeSpec Mode]
 /-! ## Well-formedness of types -/
 ------------------------------------------------------------
 namespace AType
-inductive WF : Mode → AType → Prop where
+inductive WF : Mode → AType _ → Prop where
 | up      : m ≥ n → WF n S →
             WF m (up n m S)
 | tensor  : n ≥ m → WF n S0 → WF m S1 →
@@ -33,17 +32,28 @@ notation:36 "⊢⟨ " m " ⟩ " S " wf" => WF m S
 A helper definition to check type well-formedness modulo availability.
 -/
 @[simp]
-abbrev WF' (m : Mode) (r : Usage) (S : AType (Mode := Mode)) : Prop :=
+abbrev WF' (m : Mode) (r : Usage) (S : AType Mode) : Prop :=
   ⊢⟨ m ⟩ S wf ∨ r = .ue
 
 notation:36 "⊢⟨ " m " // " r " ⟩ " S " wf" => WF' m r S
+
+theorem WF.down {n m : Mode} : n ≥ m → ⊢⟨ n ⟩ S wf → ⊢⟨ m ⟩ down n m S wf := by
+  intros
+  solve_by_elim
+
+theorem WF.down.invert {n m : Mode} : ⊢⟨ m ⟩ AType.down n m S wf → n ≥ m ∧ ⊢⟨ n ⟩ S wf := by
+  rintro ⟨⟩
+  solve_by_elim
+
+@[simp]
+theorem WF'.ue {m : Mode} : ⊢⟨ m // .ue ⟩ S wf := by right; rfl
 end AType
 
 ------------------------------------------------------------
 /-! ## Well-formedness of contexts -/
 ------------------------------------------------------------
 namespace AContext
-inductive WF : AContext (Mode := Mode) → Prop where
+inductive WF : AContext Mode → Prop where
 | nil  : WF []
 | cons : ⊢⟨ m // r ⟩ S wf →
          WF Γ →
@@ -51,7 +61,13 @@ inductive WF : AContext (Mode := Mode) → Prop where
 
 notation:36 "⊢ " Γ " cwf" => AContext.WF Γ
 
-variable {Γ Γ0 Γ1 : AContext (Mode := Mode)}
+variable {Γ Γ0 Γ1 : AContext Mode}
+
+@[simp]
+theorem WF.collapse : ⊢ Γ.collapse cwf := by
+  induction Γ
+  · solve_by_elim
+  · constructor <;> simp_all
 
 @[simp]
 theorem Split_WF_implies_WF :
@@ -59,8 +75,8 @@ theorem Split_WF_implies_WF :
 := by
   intros hSpl h0 h1
   induction hSpl
-  case nil                                         => simp_all
-  case cons m r r0 r1 Γ _ _ S hSplHead hSplTail ih =>
+  case nil               => simp_all
+  case cons hSplHead _ _ =>
     rcases h0 with ⟨⟩ | ⟨hSplTail0, hCWf0⟩
     rcases h1 with ⟨⟩ | ⟨hSplTail1, hCWf1⟩
     apply Usage.Split.eq_elim hSplHead <;>
@@ -93,16 +109,13 @@ end AContext
 
 set_option relaxedAutoImplicit true
 
-
-notation "⟦ " σ " ⟧ " M => ATerm.subst M σ
-
 ------------------------------------------------------------
 /-! ## Typing of terms and substitutions -/
 ------------------------------------------------------------
 mutual
   open ATerm ASubst
 
-  inductive ATerm.WT : AContext → Mode → ATerm → AType → Prop where
+  inductive ATerm.WT : AContext _ → Mode → ATerm _ → AType _ → Prop where
   | var      : ⊢ Γ cwf → Γ ⊒ m →
                (h : x < Γ.length) →
                Γ[x] = (m, (.uo, S)) →
@@ -148,7 +161,7 @@ mutual
                ATerm.WT Δ m M S →
                ATerm.WT Γ m (⟦ σ ⟧ M) S
 
-  inductive ASubst.WT : AContext (Mode := Mode) → ASubst (Mode := Mode) → AContext → Prop where
+  inductive ASubst.WT : AContext _ → ASubst _ → AContext _ → Prop where
   | id      : ⊢ Γ cwf →
               ASubst.WT Γ id Γ
   | weaken  : ⊢ Γ cwf →
@@ -171,18 +184,15 @@ notation:37 Γ:37 " ⊢s " σ:37 " ∷ " Δ:37 => ASubst.WT Γ σ Δ
 -- inductive theorems as proof details and provide a separate, "real"
 -- theorems the proof.
 open AContext in
-joint {Mode' : Type u} (_ : ModeSpec Mode')
-  private theorem ATerm.WT.presup_joint {Γ : AContext (Mode := Mode')} {m M T} :
+joint {Mode' : Type u} (_ : ModeSpec Mode') {Γ : AContext Mode'}
+  private theorem ATerm.WT.presup_joint {m M T} :
     (hWT : Γ ⊢⟨ m ⟩ M ∷ T) →
     ⊢ Γ cwf ∧ Γ ⊒ m ∧ ⊢⟨ m ⟩ T wf
-  private theorem ASubst.WT.presup_joint {Γ : AContext (Mode := Mode')} {σ Δ} :
+  private theorem ASubst.WT.presup_joint {σ Δ} :
     (hWT : Γ ⊢s σ ∷ Δ) →
     ⊢ Γ cwf ∧ ⊢ Δ cwf
 by
-  all_goals
-    rename ModeSpec Mode => inst
-    clear inst Mode
-    intros hWT
+  all_goals intros hWT
   mutual_induction hWT, hWT
   case var => simp_all only [true_and]
               solve_by_elim [WF_getElem_implies_WF]
@@ -207,18 +217,42 @@ by
         fail_if_success (on_goal 2 => skip)
     and_intros <;>
       first
-      | solve_by_elim [AContext.Split_WF_implies_WF]
-      | apply AContext.Split_Le_implies_Le <;>
-          solve_by_elim [AContext.Le.trans]
-      | solve_by_elim [AContext.Le.trans]
+      | solve_by_elim [Split_WF_implies_WF]
+      | apply Split_Le_implies_Le <;>
+          solve_by_elim [Le.trans]
+      | solve_by_elim [Le.trans]
 
-theorem ATerm.WT.presup {Γ : AContext (Mode := Mode)} {m M T} :
+variable {Γ : AContext Mode}
+
+theorem ATerm.WT.presup :
   Γ ⊢⟨ m ⟩ M ∷ T →
   ⊢ Γ cwf ∧ Γ ⊒ m ∧ ⊢⟨ m ⟩ T wf
 := ATerm.WT.presup_joint _
 
-theorem ASubst.WT.presup {Γ : AContext (Mode := Mode)} {σ Δ} :
+theorem ASubst.WT.presup :
   Γ ⊢s σ ∷ Δ →
   ⊢ Γ cwf ∧ ⊢ Δ cwf
 := ASubst.WT.presup_joint _
+
+namespace ATerm.WT
+open AContext
+
+theorem down {n m : Mode} : n ≥ m → Γ ⊢⟨ n ⟩ M ∷ S → Γ ⊢⟨ m ⟩ down n m M ∷ .down n m S := by
+  intros
+  constructor <;> 
+    solve_by_elim [Split.id_right, WF.collapse, Le.collapse, AType.WF'.ue]
+
+theorem letdown {l n m : Mode} :
+  n ≥ m →
+  Γ ≡ Γ0 ⋈ Γ1 →
+  Γ0 ⊢⟨ n ⟩ M ∷ .down l n S →
+  ⟨l, .uo, S⟩ :: Γ1 ⊢⟨ m ⟩ N ∷ T →
+  Γ ⊢⟨ m ⟩ letdown l n m M N T ∷ T
+:= by
+  intros
+  rename (_ :: _ ⊢⟨ _ ⟩ _ ∷ _) => hWT
+  obtain ⟨_, _, _⟩ := hWT.presup
+  constructor; on_goal 1 2 => solve_by_elim
+  constructor <;> solve_by_elim [Le.cons]
+end ATerm.WT
 end

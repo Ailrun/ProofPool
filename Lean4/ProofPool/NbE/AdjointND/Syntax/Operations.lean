@@ -5,39 +5,24 @@ public import ProofPool.NbE.AdjointND.Syntax.Defs
 /-! Operations on syntactic objects -/
 public section
 
-variable {Mode : Type u} [ModeSpec Mode]
-
-namespace AType
-
-/--
-# Note on `down`
-
-Instead of defining a separate down-shift modality,
-here we use a more general `tensor` type to capture
-the modality. Specifically, `tensor n m S (one m)`
-is the encoding of `down S`.
--/
-@[simp]
-abbrev down (n m : Mode) S := tensor n m S (one m)
-end AType
-
-namespace ASubst
-@[simp]
-abbrev single (M : ATerm (Mode := Mode)) : ASubst (Mode := Mode) :=
-  extend M .id
-end ASubst
+variable {Mode : Type u}
 
 namespace AContext
 open ModeSpec
 
-inductive Flex : AContext (Mode := Mode) → Prop where
+@[expose, simp]
+def collapse : AContext Mode → AContext Mode := List.map (fun ⟨m, _, S⟩ => ⟨m, .ue, S⟩)
+
+variable [ModeSpec Mode]
+
+inductive Flex : AContext Mode → Prop where
 | nil  : Flex []
 | cons : admits .Wk m ∨ r ≠ .uo →
          Flex Γ →
          -------------------------
          Flex (⟨m, r, S⟩ :: Γ)
 
-inductive Split : TernaryRel (AContext (Mode := Mode)) where
+inductive Split : TernaryRel (AContext Mode) where
 | nil  : Split [] [] []
 | cons : r ≡ r0 ⋈⟨ m ⟩ r1 →
          Split Γ Γ0 Γ1 →
@@ -47,8 +32,17 @@ inductive Split : TernaryRel (AContext (Mode := Mode)) where
 @[expose]
 notation:36 Γ:36 " ≡ " Γ0:36 " ⋈ " Γ1:36 => Split Γ Γ0 Γ1
 
+variable {Γ Γ0 Γ1 Γ2 Γ3 : AContext Mode}
+variable {m n : Mode}
+
 namespace Split
-variable {Γ Γ0 Γ1 Γ2 Γ3 : AContext (Mode := Mode)}
+@[simp]
+theorem id_left : Γ ≡ Γ.collapse ⋈ Γ := by
+  induction Γ <;> solve_by_elim
+
+@[simp]
+theorem id_right : Γ ≡ Γ ⋈ Γ.collapse := by
+  induction Γ <;> solve_by_elim [Usage.Split.id_right]
 
 @[simp]
 theorem comm :
@@ -93,7 +87,7 @@ theorem rotate_left :
   ∃ Γ4, Γ ≡ Γ2 ⋈ Γ4 ∧ Γ4 ≡ Γ3 ⋈ Γ0
 := by
   intros
-  apply assoc_right _ (by assumption)
+  refine assoc_right ?_ (by assumption)
   solve_by_elim [comm]
 
 @[simp]
@@ -103,12 +97,12 @@ theorem rotate_right :
   ∃ Γ4, Γ ≡ Γ4 ⋈ Γ3 ∧ Γ4 ≡ Γ1 ⋈ Γ2
 := by
   intros
-  apply assoc_left _ (by assumption)
+  refine assoc_left ?_ (by assumption)
   solve_by_elim [comm]
 end Split
 
 @[expose, simp]
-def Le (m : Mode) (Γ : AContext (Mode := Mode)) : Prop :=
+def Le (m : Mode) (Γ : AContext Mode) : Prop :=
   ∀ ⦃n r S⦄, ⟨n, r, S⟩ ∈ Γ → m ≤ n ∨ r = .ue
 
 @[expose]
@@ -118,8 +112,6 @@ notation:36 m:36 " ⊑ " Γ:36 => Le m Γ
 notation:36 Γ:36 " ⊒ " m:36 => Le m Γ
 
 namespace Le
-variable {m n : Mode}
-
 @[simp]
 theorem nil : [] ⊒ m := by simp_all
 
@@ -157,15 +149,22 @@ theorem induct
       (hGe : Γ ⊒ m) →
       motive Γ hGe →
       motive (⟨n, r, S⟩ :: Γ) (by solve_by_elim [cons]))
-    (Γ : AContext)
+    (Γ : AContext Mode)
     (hGe : Γ ⊒ m) :
   motive Γ hGe
 := by
-  induction Γ <;> try solve_by_elim
+  induction Γ
+  next          => solve_by_elim
   next head _ _ =>
     replace ⟨hGe , _⟩ := cons_invert hGe
     have ⟨_, _, _⟩ := head
     solve_by_elim [cons]
+
+@[simp]
+theorem collapse : Γ.collapse ⊒ m := by
+  intros _ _ _ hIn
+  obtain ⟨⟨_, _, _⟩, _, _⟩ := List.mem_map.mp hIn
+  simp_all  
 
 @[simp]
 theorem trans : Γ ⊒ m → m ≥ n → Γ ⊒ n := by
@@ -183,22 +182,24 @@ end Le
 
 @[simp]
 theorem Admit_Wk_Le_implies_Flex :
-  admits .Wk m → Γ ⊒ m → Flex (Mode := Mode) Γ
+  admits .Wk m → Γ ⊒ m → Flex Γ
 := by
   intros hWk hGe
-  induction Γ, hGe using Le.induct m <;> try solve_by_elim
+  induction Γ, hGe using Le.induct m
+  next         => solve_by_elim
   next hge _ _ =>
-    constructor <;> try solve_by_elim
+    constructor; on_goal 2 => solve_by_elim
     apply Or.imp ?_ ?_ hge <;> intros
     · apply admits_mono <;> assumption
     · simp_all
 
 @[simp]
 theorem Split_Flex_implies_Flex :
-  Γ ≡ Γ0 ⋈ Γ1 → Flex Γ0 → Flex Γ1 → Flex (Mode := Mode) Γ
+  Γ ≡ Γ0 ⋈ Γ1 → Flex Γ0 → Flex Γ1 → Flex Γ
 := by
   intros hSpl h0 h1
-  induction hSpl <;> try solve_by_elim
+  induction hSpl
+  next              => solve_by_elim
   next hSplHead _ _ =>
     rcases h0
     rcases h1
@@ -211,11 +212,12 @@ theorem Split_Le_implies_Le :
   Γ ≡ Γ0 ⋈ Γ1 → Γ0 ⊒ m → Γ1 ⊒ m → Γ ⊒ m
 := by
   intros hSpl h0 h1
-  induction hSpl <;> try solve_by_elim
+  induction hSpl
+  next              => solve_by_elim
   next hSplHead _ _ =>
-    have ⟨_, _⟩ := AContext.Le.cons_invert h0
-    have ⟨_, _⟩ := AContext.Le.cons_invert h1
-    apply AContext.Le.cons _ (by solve_by_elim)
+    have ⟨_, _⟩ := Le.cons_invert h0
+    have ⟨_, _⟩ := Le.cons_invert h1
+    apply Le.cons _ (by solve_by_elim)
     apply Usage.Split.eq_elim hSplHead <;>
       (intro; subst_eqs; assumption)
 end AContext

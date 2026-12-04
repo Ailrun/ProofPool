@@ -5,6 +5,7 @@ public import Mathlib.Order.Monotone.Defs
 
 public import ProofPool.NbE.AdjointND.Common
 
+/-! Mode specification -/
 public section
 inductive StructuralRule
   | Wk
