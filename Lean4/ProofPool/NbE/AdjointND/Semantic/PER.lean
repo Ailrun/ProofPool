@@ -62,6 +62,13 @@ def PER : AType Mode → BinaryRel (ADomain Mode)
 | .top       _       => fun _ _ ↦ True
 | .nat       _       => PER.Nat Mode
 
+@[expose, reducible, simp]
+def PER.Ctx : AContext Mode → BinaryRel (AEnv Mode)
+| [],             ρ, ρ' => True
+| ⟨m, r, S⟩ :: Γ, ρ, ρ' =>
+  (ρ.length > 0) ∧ (ρ'.length > 0) ∧
+  ((h : ρ.length > 0) → (h' : ρ'.length > 0) → PER S ρ[0] ρ'[0] ∧ PER.Ctx Γ ρ.drop ρ'.drop)
+
 namespace PER
 instance Top.Symm : Std.Symm (Top Mode) where
   symm _ _ h s := by rcases h s with ⟨_, _, _⟩; solve_by_elim
