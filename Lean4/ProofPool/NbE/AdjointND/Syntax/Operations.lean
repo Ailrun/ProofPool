@@ -121,6 +121,9 @@ theorem cons : (r = .uo → n ≥ m) → Γ ⊒ m → ⟨n, r, S⟩ :: Γ ⊒ m 
   simp_all only [Le, List.mem_cons]
   cases ih <;> (subst_eqs; solve_by_elim)
 
+@[simp]
+theorem cons' : Γ ⊒ m → ⟨n, .ue, S⟩ :: Γ ⊒ m := cons (fun _ ↦ by contradiction)
+
 theorem cons_invert :
   ⟨n, r, S⟩ :: Γ ⊒ m →
   (r = .uo → n ≥ m) ∧ Γ ⊒ m
@@ -129,8 +132,9 @@ theorem cons_invert :
   simp_all only [Le, List.mem_cons]
   and_intros <;> intros
   · solve_by_elim
-  · apply_assumption <;> try assumption
+  · apply_assumption
     · right; assumption
+    · assumption
 
 theorem cons2_invert :
   ⟨n1, r1, S1⟩ :: ⟨n0, r0, S0⟩ :: Γ ⊒ m →
@@ -154,7 +158,7 @@ theorem induct
   motive Γ hGe
 := by
   induction Γ
-  next          => solve_by_elim
+  next          => assumption
   next head _ _ =>
     replace ⟨hGe , _⟩ := cons_invert hGe
     have ⟨_, _, _⟩ := head
@@ -172,7 +176,7 @@ theorem trans : Γ ⊒ m → m ≥ n → Γ ⊒ n := by
   induction Γ, hGe using induct m with
   | nil      => simp
   | cons hge =>
-    apply cons (fun _ ↦ ?_) (by solve_by_elim)
+    apply cons (fun _ ↦ ?_) (by assumption)
     solve_by_elim
 end Le
 
@@ -184,7 +188,7 @@ theorem Admit_Wk_Le_implies_Flex :
   induction Γ, hGe using Le.induct m
   next         => solve_by_elim
   next hge _ _ =>
-    constructor; on_goal 2 => solve_by_elim
+    constructor; on_goal 2 => assumption
     intro; solve_by_elim [admits_mono]
 
 @[simp]
@@ -193,26 +197,36 @@ theorem Split_Flex_implies_Flex :
 := by
   intros hSpl h0 h1
   induction hSpl
-  next              => solve_by_elim
+  next              => assumption
   next hSplHead _ _ =>
     rcases h0
     rcases h1
-    apply Usage.Split.eq_elim hSplHead <;>
-      (intro; subst_eqs; solve_by_elim)
+    rcases hSplHead <;> solve_by_elim
 
-variable {m : Mode} in
 @[simp]
 theorem Split_Le_implies_Le :
   Γ ≡ Γ0 ⋈ Γ1 → Γ0 ⊒ m → Γ1 ⊒ m → Γ ⊒ m
 := by
   intros hSpl h0 h1
   induction hSpl
-  next              => solve_by_elim
+  next              => assumption
   next hSplHead _ _ =>
     have ⟨_, _⟩ := Le.cons_invert h0
     have ⟨_, _⟩ := Le.cons_invert h1
-    apply Le.cons _ (by solve_by_elim)
-    apply Usage.Split.eq_elim hSplHead <;>
-      (intro; subst_eqs; assumption)
+    rcases hSplHead <;> solve_by_elim [Le.cons]
+
+@[simp]
+theorem Le_implies_Split_Le :
+  Γ ≡ Γ0 ⋈ Γ1 → Γ ⊒ m → Γ0 ⊒ m ∧ Γ1 ⊒ m
+:= by
+  intros hSpl h
+  induction hSpl
+  next              => solve_by_elim
+  next hSplHead _ _ =>
+    have ⟨_, _⟩ := Le.cons_invert h
+    and_intros
+    all_goals
+      obtain ⟨_, _⟩ := imp_and.mp (by assumption)
+      rcases hSplHead <;> solve_by_elim [Le.cons, Le.cons']
 end AContext
 end
