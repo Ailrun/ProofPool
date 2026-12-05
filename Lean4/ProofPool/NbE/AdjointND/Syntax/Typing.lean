@@ -13,7 +13,7 @@ variable {Mode : Type u} [ModeSpec Mode]
 /-! ## Well-formedness of types -/
 ------------------------------------------------------------
 namespace AType
-inductive WF : Mode → AType _ → Prop where
+inductive WF : Mode → UnaryRel (AType _) where
 | up      : m ≥ n → WF n S →
             WF m (up n m S)
 | tensor  : n ≥ m → WF n S0 → WF m S1 →
@@ -33,7 +33,7 @@ A helper definition to check type well-formedness modulo availability.
 -/
 @[simp]
 abbrev WF' (m : Mode) (r : Usage) (S : AType Mode) : Prop :=
-  ⊢⟨ m ⟩ S wf ∨ r = .ue
+  r = .uo → ⊢⟨ m ⟩ S wf
 
 notation:36 "⊢⟨ " m " // " r " ⟩ " S " wf" => WF' m r S
 
@@ -46,14 +46,14 @@ theorem WF.down.invert {n m : Mode} : ⊢⟨ m ⟩ AType.down n m S wf → n ≥
   solve_by_elim
 
 @[simp]
-theorem WF'.ue {m : Mode} : ⊢⟨ m // .ue ⟩ S wf := by right; rfl
+theorem WF'.ue {m : Mode} : ⊢⟨ m // .ue ⟩ S wf := by intro; contradiction
 end AType
 
 ------------------------------------------------------------
 /-! ## Well-formedness of contexts -/
 ------------------------------------------------------------
 namespace AContext
-inductive WF : AContext Mode → Prop where
+inductive WF : UnaryRel (AContext Mode) where
 | nil  : WF []
 | cons : ⊢⟨ m // r ⟩ S wf →
          WF Γ →
@@ -115,69 +115,70 @@ set_option relaxedAutoImplicit true
 mutual
   open ATerm ASubst
 
-  inductive ATerm.WT : AContext _ → Mode → ATerm _ → AType _ → Prop where
+  inductive ATerm.WT : AContext _ → Mode → AType _ → UnaryRel (ATerm _) where
   | var      : ⊢ Γ cwf → Γ ⊒ m →
                (h : x < Γ.length) →
                Γ[x] = (m, (.uo, S)) →
-               ATerm.WT Γ m (var m x) S
+               ATerm.WT Γ m S (var m x)
   | susp     : m ≥ n → Γ ⊒ m →
-               ATerm.WT Γ n M S →
-               ATerm.WT Γ m (susp n m M) (.up n m S)
-  | force    : ATerm.WT Γ m M (.up n m S) →
-               ATerm.WT Γ n (force n m M) S
+               ATerm.WT Γ n S M →
+               ATerm.WT Γ m (.up n m S) (susp n m M)
+  | force    : ATerm.WT Γ m (.up n m S) M →
+               ATerm.WT Γ n S (force n m M)
   | tuple    : n ≥ m → Γ ≡ Γ0 ⋈ Γ1 →
-               ATerm.WT Γ0 n M0 S0 →
-               ATerm.WT Γ1 m M1 S1 →
-               ATerm.WT Γ m (tuple n m M0 M1) (.tensor n m S0 S1)
+               ATerm.WT Γ0 n S0 M0 →
+               ATerm.WT Γ1 m S1 M1 →
+               ATerm.WT Γ m (.tensor n m S0 S1) (tuple n m M0 M1)
   | lettuple : Γ ≡ Γ0 ⋈ Γ1 →
-               ATerm.WT Γ0 n M (.tensor l n S0 S1) →
-               ATerm.WT (⟨n, .uo, S1⟩ :: ⟨l, .uo, S0⟩ :: Γ1) m N T →
-               ATerm.WT Γ m (lettuple l n m M N T) T
-  | lam      : ATerm.WT (⟨n, .uo, S⟩ :: Γ) m M T →
-               ATerm.WT Γ m (lam n m S M) (.arrow n m S T)
+               ATerm.WT Γ0 n (.tensor l n S0 S1) M →
+               ATerm.WT (⟨n, .uo, S1⟩ :: ⟨l, .uo, S0⟩ :: Γ1) m T N →
+               ATerm.WT Γ m T (lettuple l n m M N T)
+  | lam      : ATerm.WT (⟨n, .uo, S⟩ :: Γ) m T M →
+               ATerm.WT Γ m (.arrow n m S T) (lam n m S M)
   | app      : Γ ≡ Γ0 ⋈ Γ1 →
-               ATerm.WT Γ0 m M (.arrow n m S T) →
-               ATerm.WT Γ1 n N S →
-               ATerm.WT Γ m (app n m M N) T
+               ATerm.WT Γ0 m (.arrow n m S T) M →
+               ATerm.WT Γ1 n S N →
+               ATerm.WT Γ m T (app n m M N)
   | one      : ⊢ Γ cwf → Γ ⊒ m →
-               ATerm.WT Γ m (one m) (.one m)
+               ATerm.WT Γ m (.one m) (one m)
   | letone   : n ≥ m → Γ ≡ Γ0 ⋈ Γ1 →
-               ATerm.WT Γ0 n M (.one n) →
-               ATerm.WT Γ1 m N S →
-               ATerm.WT Γ m (letone n m M N S) S
+               ATerm.WT Γ0 n (.one n) M →
+               ATerm.WT Γ1 m S N →
+               ATerm.WT Γ m S (letone n m M N S)
   | top      : ⊢ Γ cwf → Γ ⊒ m →
-               ATerm.WT Γ m (top m) (.top m)
+               ATerm.WT Γ m (.top m) (top m)
   | zero     : ⊢ Γ cwf → Γ ⊒ m →
-               ATerm.WT Γ m (zero m) (.nat m)
-  | succ     : ATerm.WT Γ m M (.nat m) →
-               ATerm.WT Γ m (succ m M) (.nat m)
+               ATerm.WT Γ m (.nat m) (zero m)
+  | succ     : ATerm.WT Γ m (.nat m) M →
+               ATerm.WT Γ m (.nat m) (succ m M)
   | natrec   : Γ ≡ Γ0 ⋈ Γ1 →
-               ATerm.WT Γ0 n M (.nat n) →
-               ATerm.WT Γ1 m NZ S →
-               ATerm.WT (⟨m, .uo, S⟩ :: ⟨n, .uo, .nat n⟩ :: Γ1) m NS S →
-               ATerm.WT Γ m (natrec n m M NZ NS S) S
+               ATerm.WT Γ0 n (.nat n) M →
+               ATerm.WT Γ1 m S NZ →
+               ATerm.WT (⟨m, .uo, S⟩ :: ⟨n, .uo, .nat n⟩ :: Γ1) m S NS →
+               ATerm.WT Γ m S (natrec n m M NZ NS S)
   | subst    : Γ ⊒ m →
-               ASubst.WT Γ σ Δ →
-               ATerm.WT Δ m M S →
-               ATerm.WT Γ m (⟦ σ ⟧ M) S
+               ASubst.WT Γ Δ σ →
+               ATerm.WT Δ m S M →
+               ATerm.WT Γ m S (⟦ σ ⟧ M)
 
-  inductive ASubst.WT : AContext _ → ASubst _ → AContext _ → Prop where
+  inductive ASubst.WT : AContext _ → AContext _ → UnaryRel (ASubst _) where
   | id      : ⊢ Γ cwf →
-              ASubst.WT Γ id Γ
+              ASubst.WT Γ Γ id
   | weaken  : ⊢ Γ cwf →
               ⊢⟨ m // r ⟩ S wf →
-              ASubst.WT (⟨m, r, S⟩ :: Γ) weaken Γ
+              ASubst.WT (⟨m, r, S⟩ :: Γ) Γ weaken
   | extend  : Γ ≡ Γ0 ⋈ Γ1 →
-              ATerm.WT Γ0 m M S →
-              ASubst.WT Γ1 σ Δ →
-              ASubst.WT Γ (extend M σ) (⟨m, r, S⟩ :: Δ)
-  | compose : ASubst.WT Δ σ Ψ →
-              ASubst.WT Γ τ Δ →
-              ASubst.WT Γ (compose σ τ) Ψ
+              ⊢ Γ0 cwf →
+              (r = .uo → ATerm.WT Γ0 m S M) →
+              ASubst.WT Γ1 Δ σ →
+              ASubst.WT Γ (⟨m, r, S⟩ :: Δ) (extend M σ)
+  | compose : ASubst.WT Δ Ψ σ →
+              ASubst.WT Γ Δ τ →
+              ASubst.WT Γ Ψ (compose σ τ)
 end
 
-notation:37 Γ:37 " ⊢⟨ " m:37 " ⟩ " M:37 " ∷ " S:37 => ATerm.WT Γ m M S
-notation:37 Γ:37 " ⊢s " σ:37 " ∷ " Δ:37 => ASubst.WT Γ σ Δ
+notation:37 Γ:37 " ⊢⟨ " m:37 " ⟩ " M:37 " ∷ " S:37 => ATerm.WT Γ m S M
+notation:37 Γ:37 " ⊢s " σ:37 " ∷ " Δ:37 => ASubst.WT Γ Δ σ
 
 -- We cannot use `ModeSpec Mode` here as MutualInduction library does
 -- not support instances properly. Thus, we define these mutual
@@ -199,11 +200,13 @@ by
   all_goals
     repeat'
       first
+      | rename _ = Usage.uo → _ ∧ _ => himpand
+        have : (_ = Usage.uo → _) ∧ (_ = Usage.uo → _) := imp_and.mp himpand
+        clear himpand
       | rename _ ∧ _ => hand
         rcases hand
-      | rename _ ∨ _ => hor
-        rcases hor
-        on_goal 2 => contradiction
+      | rename Usage.uo = Usage.uo → _ => himp
+        replace himp := himp (refl _)
       | rename (_ :: _ :: _ ⊒ _) => hGe
         replace hGe := Le.cons2_invert hGe
         rcases hGe

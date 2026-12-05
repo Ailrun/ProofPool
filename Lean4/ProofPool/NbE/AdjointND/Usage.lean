@@ -6,7 +6,7 @@ public section
 
 @[grind]
 inductive Usage where
-| ue | uz | uo
+| ue | uo
 
 namespace Usage
 open ModeSpec
@@ -16,11 +16,7 @@ variable {Mode : Type u} [ModeSpec Mode]
 @[grind]
 inductive Split : Mode → TernaryRel Usage where
 | ue_r  : Split m r  ue r
-| uz_ue : Split m uz uz ue
-| uz_uz : Split m uz uz uz
-| uz_uo : Split m uo uz uo
 | uo_ue : Split m uo uo ue
-| uo_uz : Split m uo uo uz
 | uo_uo : admits .Wk m → Split m uo uo uo
 
 @[expose]
@@ -81,7 +77,7 @@ theorem rotate_right :
   case right => assumption
   case left  => apply_rules [comm]
 
-theorem eq_elim : ∀ {P : Usage → Prop},
+theorem eq_elim : ∀ {P : UnaryRel Usage},
   r ≡ r0 ⋈⟨ m ⟩ r1 →
   (r = r0 → P r) →
   (r = r1 → P r) →

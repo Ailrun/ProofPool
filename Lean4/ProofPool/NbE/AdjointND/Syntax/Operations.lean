@@ -15,9 +15,9 @@ def collapse : AContext Mode → AContext Mode := List.map (fun ⟨m, _, S⟩ =>
 
 variable [ModeSpec Mode]
 
-inductive Flex : AContext Mode → Prop where
+inductive Flex : UnaryRel (AContext Mode) where
 | nil  : Flex []
-| cons : admits .Wk m ∨ r ≠ .uo →
+| cons : (r = .uo → admits .Wk m) →
          Flex Γ →
          -------------------------
          Flex (⟨m, r, S⟩ :: Γ)
@@ -103,7 +103,7 @@ end Split
 
 @[expose, simp]
 def Le (m : Mode) (Γ : AContext Mode) : Prop :=
-  ∀ ⦃n r S⦄, ⟨n, r, S⟩ ∈ Γ → m ≤ n ∨ r = .ue
+  ∀ ⦃n r S⦄, ⟨n, r, S⟩ ∈ Γ → r = .uo → m ≤ n
 
 @[expose]
 notation:36 m:36 " ⊑ " Γ:36 => Le m Γ
@@ -116,25 +116,25 @@ namespace Le
 theorem nil : [] ⊒ m := by simp_all
 
 @[simp]
-theorem cons : n ≥ m ∨ r = .ue → Γ ⊒ m → ⟨n, r, S⟩ :: Γ ⊒ m := by
+theorem cons : (r = .uo → n ≥ m) → Γ ⊒ m → ⟨n, r, S⟩ :: Γ ⊒ m := by
   intros _ _ _ _ _ ih
   simp_all only [Le, List.mem_cons]
   cases ih <;> (subst_eqs; solve_by_elim)
 
 theorem cons_invert :
   ⟨n, r, S⟩ :: Γ ⊒ m →
-  (n ≥ m ∨ r = .ue) ∧ Γ ⊒ m
+  (r = .uo → n ≥ m) ∧ Γ ⊒ m
 := by
   intros
   simp_all only [Le, List.mem_cons]
   and_intros <;> intros
   · solve_by_elim
-  · apply_assumption
+  · apply_assumption <;> try assumption
     · right; assumption
 
 theorem cons2_invert :
   ⟨n1, r1, S1⟩ :: ⟨n0, r0, S0⟩ :: Γ ⊒ m →
-  (n1 ≥ m ∨ r1 = .ue) ∧ (n0 ≥ m ∨ r0 = .ue) ∧ Γ ⊒ m
+  (r1 = .uo → n1 ≥ m) ∧ (r0 = .uo → n0 ≥ m) ∧ Γ ⊒ m
 := by
   intros
   apply And.imp (fun h ↦ h) ?_ (by apply cons_invert <;> assumption)
@@ -142,10 +142,10 @@ theorem cons2_invert :
 
 theorem induct
     (m : Mode)
-    (motive : ∀ Γ, Γ ⊒ m → Prop)
+    (motive : ∀ Γ, UnaryRel (Γ ⊒ m))
     (nil : motive [] (by apply nil))
     (cons : ∀ {n r S Γ},
-      (hge : n ≥ m ∨ r = .ue) →
+      (hge : r = .uo → n ≥ m) →
       (hGe : Γ ⊒ m) →
       motive Γ hGe →
       motive (⟨n, r, S⟩ :: Γ) (by solve_by_elim [cons]))
@@ -162,9 +162,8 @@ theorem induct
 
 @[simp]
 theorem collapse : Γ.collapse ⊒ m := by
-  intros _ _ _ hIn
-  obtain ⟨⟨_, _, _⟩, _, _⟩ := List.mem_map.mp hIn
-  simp_all  
+  intros _ _ _ hIn _
+  simp_all
 
 @[simp]
 theorem trans : Γ ⊒ m → m ≥ n → Γ ⊒ n := by
@@ -173,11 +172,8 @@ theorem trans : Γ ⊒ m → m ≥ n → Γ ⊒ n := by
   induction Γ, hGe using induct m with
   | nil      => simp
   | cons hge =>
-    apply cons ?_ (by solve_by_elim)
-    cases hge <;>
-      first
-      | left; solve_by_elim
-      | right; solve_by_elim
+    apply cons (fun _ ↦ ?_) (by solve_by_elim)
+    solve_by_elim
 end Le
 
 @[simp]
@@ -189,9 +185,7 @@ theorem Admit_Wk_Le_implies_Flex :
   next         => solve_by_elim
   next hge _ _ =>
     constructor; on_goal 2 => solve_by_elim
-    apply Or.imp ?_ ?_ hge <;> intros
-    · apply admits_mono <;> assumption
-    · simp_all
+    intro; solve_by_elim [admits_mono]
 
 @[simp]
 theorem Split_Flex_implies_Flex :
